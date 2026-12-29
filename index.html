@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yanlış Defteri</title>
+<meta name="claude:search" content="Yanlış soru defteri. Soruların fotoğrafını çekip ders, konu ve hata nedeniyle kaydeder, zamanı gelince tekrar çözersin. Kareli defter görünümünde bir çalışma ve tekrar uygulaması.">
+<style>
+:root{color-scheme:light;--bg:#f3f6fb;--grid:#dde5f2;--card:#fff;--ink:#17233f;--mute:#56627d;--red:#c92a3b;--on:#fff;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#111a2e;--grid:#1d2943;--card:#1a2540;--ink:#e8edf8;--mute:#a3aec7;--red:#ff7c88;--on:#17233f}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111a2e;--grid:#1d2943;--card:#1a2540;--ink:#e8edf8;--mute:#a3aec7;--red:#ff7c88;--on:#17233f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Trebuchet MS",system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:16px}
+header{background:#22386b;color:#fff;border-radius:20px;padding:20px;background-image:repeating-linear-gradient(transparent 0 23px,#ffffff1c 23px 24px)}
+h1{font-size:1.8rem;margin:0}
+.say{display:flex;gap:24px;margin-top:12px}.say b{display:block;font-size:1.8rem;line-height:1.1}
+section,article{background:var(--card);border-radius:16px;padding:16px;margin:16px 0;box-shadow:0 2px 0 var(--grid)}
+article{border-left:5px solid var(--red)}
+input,select,button{font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--grid);border-radius:12px;padding:11px;width:100%;margin-top:10px}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button{cursor:pointer;font-weight:700}
+.main{background:var(--red);border-color:var(--red);color:var(--on)}
+.foto{display:block;text-align:center;font-weight:700;border:2px dashed var(--red);border-radius:12px;padding:20px 12px;cursor:pointer}
+img{max-width:100%;display:block;border-radius:10px;margin-top:10px}
+details{margin-top:8px}summary{cursor:pointer}
+.row{display:flex;gap:8px}
+small{color:var(--mute)}
+</style></head><body><main>
+<header><h1>Yanlış Defteri</h1><div class="say"><span><b id="toplam">0</b>kayıtlı soru</span><span><b id="bugun">0</b>bugün tekrar</span><span><b id="ogrenilen">0</b>öğrenildi</span></div></header>
+<section>
+<label class="foto">📷 Sorunun fotoğrafını ekle<input id="foto" type="file" accept="image/*" capture="environment"></label>
+<img id="onizle" alt="" hidden>
+<input id="ders" placeholder="Ders (ör. Matematik)" list="dersler"><datalist id="dersler"></datalist>
+<input id="konu" placeholder="Konu (ör. Üslü sayılar)">
+<select id="neden" aria-label="Hata nedeni"><option>Bilgi eksiği</option><option>Dikkat hatası</option><option>Süre yetmedi</option></select>
+<input id="cevap" placeholder="Doğru cevap veya not">
+<label>Çözüm fotoğrafı (isteğe bağlı)<input id="foto2" type="file" accept="image/*"></label>
+<button class="main" id="kaydet">Soruyu kaydet</button>
+<p id="durum" role="status"></p>
+</section>
+<button id="rastgele">Rastgele soru çöz</button>
+<input id="ara" type="search" placeholder="Ders, konu veya not ara" aria-label="Ara">
+<select id="filtre" aria-label="Gösterilecek sorular"></select>
+<p id="ozet"></p>
+<div id="liste"></div>
+<section><strong>Yedek</strong><button id="yedekle">Yedek indir</button><label>Yedekten geri yükle<input id="yukle" type="file" accept=".json"></label><p id="yedekdurum" role="status"></p></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),GUN=864e5,ARA=[1,3,7,14,30];
+let db,sorular=[],foto='',foto2='',tek=null,indir=null;
+const gece=g=>new Date().setHours(0,0,0,0)+g*GUN;
+const bitti=s=>s.adim>=5,vakti=s=>!bitti(s)&&s.tarih<=Date.now();
+const ad=s=>s.ders+(s.konu?' / '+s.konu:'');
+const yaz=m=>$('durum').textContent=m,bilgi=m=>$('yedekdurum').textContent=m;
+function el(t,m,p){const e=document.createElement(t);if(m)e.textContent=m;p&&p.append(e);return e}
+function islem(f){return new Promise((ok,hata)=>{const t=db.transaction('s','readwrite');f(t.objectStore('s'));t.oncomplete=ok;t.onerror=t.onabort=()=>hata(t.error)})}
+const hataYaz=()=>{const m='Kaydedilemedi. Tarayıcıda yer açıp tekrar dene.';yaz(m);bilgi(m)};
+function kucult(f,sonra){if(!f)return;const i=new Image();
+i.onload=()=>{const o=Math.min(1,1400/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*o;c.height=i.height*o;c.getContext('2d').drawImage(i,0,0,c.width,c.height);sonra(c.toDataURL('image/jpeg',.75));URL.revokeObjectURL(i.src)};
+i.onerror=()=>yaz('Bu fotoğraf açılamadı. Başka bir fotoğraf seç.');i.src=URL.createObjectURL(f)}
+$('foto').onchange=()=>kucult($('foto').files[0],u=>{foto=u;$('onizle').src=u;$('onizle').hidden=false});
+$('foto2').onchange=()=>kucult($('foto2').files[0],u=>{foto2=u;yaz('Çözüm fotoğrafı eklendi.')});
+$('kaydet').onclick=async()=>{
+if(!foto||!$('ders').value.trim())return yaz('Fotoğraf ve ders adı gerekli.');
+const s={id:Date.now(),foto,foto2,ders:$('ders').value.trim(),konu:$('konu').value.trim(),neden:$('neden').value,cevap:$('cevap').value.trim(),adim:0,tarih:gece(1)};
+try{await islem(d=>d.put(s))}catch(e){return hataYaz()}
+sorular.push(s);foto=foto2='';$('foto').value=$('foto2').value=$('konu').value=$('cevap').value='';$('onizle').hidden=true;yaz('Kaydedildi. Yarın tekrar listende.');ciz()};
+function ciz(){
+const sec=$('filtre').value||'hepsi',dersler=[...new Set(sorular.map(s=>s.ders))];
+$('filtre').replaceChildren(new Option('Tüm sorular','hepsi'),new Option('Bugün tekrar edilecekler','bugun'),new Option('Öğrenilenler','bitti'),...dersler.map(d=>new Option(d,'d:'+d)));
+$('filtre').value=sec;if(!$('filtre').value)$('filtre').value='hepsi';
+$('dersler').replaceChildren(...dersler.map(d=>new Option(d)));
+$('toplam').textContent=sorular.length;$('bugun').textContent=sorular.filter(vakti).length;$('ogrenilen').textContent=sorular.filter(bitti).length;
+const say=f=>{const o={};sorular.forEach(s=>o[f(s)]=(o[f(s)]||0)+1);return Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]+' ('+x[1]+')').join(', ')};
+$('ozet').textContent=sorular.length?'En çok yanlış: '+say(ad)+'. Hata nedenleri: '+say(s=>s.neden)+'.':'Henüz soru yok. İlk yanlışının fotoğrafını çek.';
+const v=$('filtre').value,q=$('ara').value.trim().toLocaleLowerCase('tr');
+const gor=tek?sorular.filter(s=>s.id===tek):sorular.filter(s=>(v=='hepsi'||(v=='bugun'?vakti(s):v=='bitti'?bitti(s):v=='d:'+s.ders))&&(ad(s)+' '+s.cevap).toLocaleLowerCase('tr').includes(q)).reverse();
+$('liste').replaceChildren();
+if(sorular.length&&!gor.length)el('p','Bu seçime uyan soru yok.',$('liste'));
+gor.forEach(s=>{const a=el('article','',$('liste'));el('strong',ad(s),a);el('br','',a);
+el('small',s.neden+(bitti(s)?', öğrenildi':', tekrar: '+new Date(s.tarih).toLocaleDateString('tr-TR')),a);
+const i=el('img','',a);i.src=s.foto;i.alt='Soru fotoğrafı';
+const d=el('details','',a);el('summary','Cevabı göster',d);el('p',s.cevap||(s.foto2?'':'Not eklenmemiş.'),d);
+if(s.foto2){const c=el('img','',d);c.src=s.foto2;c.alt='Çözüm fotoğrafı'}
+const r=el('div','',a);r.className='row';
+const tekrar=dogru=>async()=>{const y={...s,adim:dogru?Math.min(s.adim+1,5):0};y.tarih=gece(ARA[Math.min(y.adim,4)]);try{await islem(x=>x.put(y))}catch(e){return hataYaz()}Object.assign(s,y);tek=null;ciz()};
+el('button','Bu kez doğru',r).onclick=tekrar(true);el('button','Yine yanlış',r).onclick=tekrar(false);
+const sil=el('button','Sil',r);sil.onclick=async()=>{if(sil.textContent=='Sil')return sil.textContent='Emin misin?';try{await islem(x=>x.delete(s.id))}catch(e){return hataYaz()}sorular=sorular.filter(x=>x!==s);tek=null;ciz()}})}
+const sifirla=()=>{tek=null;ciz()};
+$('filtre').onchange=$('ara').oninput=sifirla;
+$('rastgele').onclick=()=>{const h=sorular.filter(s=>!bitti(s)&&s.id!==tek);if(h.length){tek=h[Math.random()*h.length|0].id;ciz();$('liste').scrollIntoView()}};
+if(window.claude){$('yedekle').hidden=true;window.claude.use('downloads').then(d=>{indir=d;$('yedekle').hidden=!d})}
+$('yedekle').onclick=async()=>{const data=JSON.stringify(sorular),filename='yanlis-defteri-yedek.json';
+if(indir){try{await indir.save({filename,data})}catch(e){bilgi('Yedek indirilmedi.')}return}
+const a=el('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;a.click()};
+const resim=u=>typeof u=='string'&&u.startsWith('data:image/');
+$('yukle').onchange=async()=>{const f=$('yukle').files[0];if(!f)return;let yeni;
+try{const var_=new Set(sorular.map(s=>s.id));yeni=JSON.parse(await f.text()).filter(s=>Number.isFinite(s.id)&&Number.isFinite(s.tarih)&&Number.isFinite(s.adim)&&resim(s.foto)&&(!s.foto2||resim(s.foto2))&&typeof s.ders=='string'&&!var_.has(s.id)).map(s=>({...s,konu:String(s.konu||''),cevap:String(s.cevap||''),neden:String(s.neden||'')}))}catch(e){return bilgi('Bu dosya okunamadı. Yedek dosyasını seç.')}
+try{await islem(d=>yeni.forEach(s=>d.put(s)))}catch(e){return hataYaz()}
+sorular.push(...yeni);$('yukle').value='';bilgi(yeni.length+' soru yüklendi.');ciz()};
+$('kaydet').disabled=$('yukle').disabled=true;
+try{const q=indexedDB.open('yanlis',1);q.onupgradeneeded=()=>q.result.createObjectStore('s',{keyPath:'id'});
+q.onsuccess=()=>{db=q.result;const g=db.transaction('s').objectStore('s').getAll();g.onsuccess=()=>{sorular=g.result;$('kaydet').disabled=$('yukle').disabled=false;ciz()}};q.onerror=hataYaz}catch(e){hataYaz()}
+ciz();
+</script></body></html>
