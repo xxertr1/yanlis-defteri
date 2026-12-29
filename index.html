@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yanlış Defteri</title>
+<meta name="claude:search" content="Yanlış soru defteri. Soruların fotoğrafını çekip ders, konu ve hata nedeniyle kaydeder, zamanı gelince tekrar çözersin. Kareli defter görünümünde bir çalışma ve tekrar uygulaması.">
+<style>
+:root{color-scheme:light;--bg:#f3f6fb;--grid:#dde5f2;--card:#fff;--ink:#17233f;--mute:#56627d;--red:#c92a3b;--on:#fff;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#111a2e;--grid:#1d2943;--card:#1a2540;--ink:#e8edf8;--mute:#a3aec7;--red:#ff7c88;--on:#17233f}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111a2e;--grid:#1d2943;--card:#1a2540;--ink:#e8edf8;--mute:#a3aec7;--red:#ff7c88;--on:#17233f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg) linear-gradient(var(--grid) 1px,transparent 1px) 0 0/22px 22px;background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:16px}
+h1{font-size:1.7rem;margin:8px 0;border-bottom:3px double var(--red)}
+section,article{background:var(--card);border:1px solid var(--grid);border-radius:8px;padding:12px;margin:12px 0}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--mute);border-radius:6px;padding:10px;width:100%;margin-top:8px}
+button{cursor:pointer}
+.main{background:var(--red);border-color:var(--red);color:var(--on);font-weight:700}
+img{max-width:100%;display:block;border-radius:6px;margin-top:8px}
+.row{display:flex;gap:8px}
+small{color:var(--mute)}
+</style></head><body><main>
+<h1>Yanlış Defteri</h1>
+<section>
+<label>Sorunun fotoğrafı<input id="foto" type="file" accept="image/*" capture="environment"></label>
+<img id="onizle" alt="" hidden>
+<input id="ders" placeholder="Ders (ör. Matematik)" list="dersler"><datalist id="dersler"></datalist>
+<input id="konu" placeholder="Konu (ör. Üslü sayılar)">
+<select id="neden" aria-label="Hata nedeni"><option>Bilgi eksiği</option><option>Dikkat hatası</option><option>Süre yetmedi</option></select>
+<input id="cevap" placeholder="Doğru cevap veya not">
+<button class="main" id="kaydet">Soruyu kaydet</button>
+<p id="durum" role="status"></p>
+</section>
+<select id="filtre" aria-label="Gösterilecek sorular"></select>
+<p id="ozet"></p>
+<div id="liste"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),GUN=864e5,ARA=[1,3,7,14,30];
+let db,sorular=[],foto='';
+const gece=g=>new Date().setHours(0,0,0,0)+g*GUN;
+function el(t,m,p){const e=document.createElement(t);if(m)e.textContent=m;p&&p.append(e);return e}
+function islem(f){return new Promise((ok,hata)=>{const t=db.transaction('s','readwrite');f(t.objectStore('s'));t.oncomplete=ok;t.onerror=t.onabort=()=>hata(t.error)})}
+const hataYaz=()=>$('durum').textContent='Kaydedilemedi. Tarayıcında yer açıp ya da gizli sekmeden çıkıp tekrar dene.';
+$('foto').onchange=()=>{const f=$('foto').files[0];if(!f)return;const i=new Image();
+i.onload=()=>{const o=Math.min(1,1400/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*o;c.height=i.height*o;c.getContext('2d').drawImage(i,0,0,c.width,c.height);foto=c.toDataURL('image/jpeg',.75);$('onizle').src=foto;$('onizle').hidden=false;URL.revokeObjectURL(i.src)};
+i.onerror=()=>$('durum').textContent='Bu fotoğraf açılamadı. Başka bir fotoğraf seç.';
+i.src=URL.createObjectURL(f)};
+$('kaydet').onclick=async()=>{
+if(!foto||!$('ders').value.trim())return $('durum').textContent='Fotoğraf ve ders adı gerekli.';
+const s={id:Date.now(),foto,ders:$('ders').value.trim(),konu:$('konu').value.trim(),neden:$('neden').value,cevap:$('cevap').value.trim(),adim:0,tarih:gece(1)};
+try{await islem(d=>d.put(s))}catch(e){return hataYaz()}
+sorular.push(s);foto='';$('foto').value=$('konu').value=$('cevap').value='';$('onizle').hidden=true;$('durum').textContent='Kaydedildi. Yarın tekrar listende.';ciz()};
+function ciz(){
+const sec=$('filtre').value||'hepsi',dersler=[...new Set(sorular.map(s=>s.ders))];
+$('filtre').replaceChildren(new Option('Tüm sorular','hepsi'),new Option('Bugün tekrar edilecekler','bugun'),...dersler.map(d=>new Option(d,'d:'+d)));
+$('filtre').value=sec;if(!$('filtre').value)$('filtre').value='hepsi';
+$('dersler').replaceChildren(...dersler.map(d=>new Option(d)));
+const say={};sorular.forEach(s=>{const k=s.ders+(s.konu?' / '+s.konu:'');say[k]=(say[k]||0)+1});
+$('ozet').textContent=sorular.length?'En çok yanlış: '+Object.entries(say).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]+' ('+x[1]+')').join(', '):'Henüz soru yok. İlk yanlışının fotoğrafını çek.';
+const v=$('filtre').value,gor=sorular.filter(s=>v=='hepsi'||(v=='bugun'?s.tarih<=Date.now():v=='d:'+s.ders)).reverse();
+$('liste').replaceChildren();
+if(sorular.length&&!gor.length)el('p','Bugün tekrar edilecek soru yok.',$('liste'));
+gor.forEach(s=>{const a=el('article','',$('liste'));el('strong',s.ders+(s.konu?' / '+s.konu:''),a);el('br','',a);
+el('small',s.neden+', tekrar: '+new Date(s.tarih).toLocaleDateString('tr-TR'),a);
+el('img','',a).src=s.foto;a.lastChild.alt='Soru fotoğrafı';
+const d=el('details','',a);el('summary','Cevabı göster',d);el('p',s.cevap||'Not eklenmemiş.',d);
+const r=el('div','',a);r.className='row';
+const tekrar=dogru=>async()=>{const y={...s,adim:dogru?s.adim+1:0};y.tarih=gece(ARA[Math.min(y.adim,4)]);try{await islem(x=>x.put(y))}catch(e){return hataYaz()}Object.assign(s,y);ciz()};
+el('button','Bu kez doğru',r).onclick=tekrar(true);el('button','Yine yanlış',r).onclick=tekrar(false);
+const sil=el('button','Sil',r);sil.onclick=async()=>{if(sil.textContent=='Sil')return sil.textContent='Emin misin?';try{await islem(x=>x.delete(s.id))}catch(e){return hataYaz()}sorular=sorular.filter(x=>x!==s);ciz()}})}
+$('filtre').onchange=ciz;
+$('kaydet').disabled=true;
+try{const q=indexedDB.open('yanlis',1);q.onupgradeneeded=()=>q.result.createObjectStore('s',{keyPath:'id'});
+q.onsuccess=()=>{db=q.result;const g=db.transaction('s').objectStore('s').getAll();g.onsuccess=()=>{sorular=g.result;$('kaydet').disabled=false;ciz()}};q.onerror=hataYaz}catch(e){hataYaz()}
+ciz();
+</script></body></html>
